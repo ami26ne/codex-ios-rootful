@@ -33,7 +33,11 @@ jobs:
           targets: aarch64-apple-ios
 
       - name: Configure git network stability
-        run: git config --global http.version HTTP/1.1
+        run: |
+          git config --global http.version HTTP/1.1
+          git config --global http.postBuffer 524288000
+          git config --global http.lowSpeedLimit 0
+          git config --global http.lowSpeedTime 999999
 
       - name: Set version from tag
         if: github.ref_type == 'tag'
@@ -44,6 +48,17 @@ jobs:
 
       - name: Prepare patched source
         run: make source
+
+      - name: Force Cargo CLI git fetch in isolated cargo-home
+        run: |
+          for dir in "$HOME/.cargo" "build/ios-arm64/cargo-home"; do
+            mkdir -p "$dir"
+            touch "$dir/config.toml"
+            if ! grep -q "git-fetch-with-cli" "$dir/config.toml"; then
+              printf '\n[net]\ngit-fetch-with-cli = true\nretry = 10\n\n[http]\nmultiplexing = false\n' >> "$dir/config.toml"
+            fi
+          done
+          cat build/ios-arm64/cargo-home/config.toml
 
       - name: Build packages
         env:
