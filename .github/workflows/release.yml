@@ -32,6 +32,9 @@ jobs:
           toolchain: "1.99.1"
           targets: aarch64-apple-ios
 
+      - name: Configure git network stability
+        run: git config --global http.version HTTP/1.1
+
       - name: Set version from tag
         if: github.ref_type == 'tag'
         run: make set-version VERSION="${GITHUB_REF_NAME}"
@@ -43,6 +46,10 @@ jobs:
         run: make source
 
       - name: Build packages
+        env:
+          CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+          CARGO_NET_RETRY: "10"
+          CARGO_HTTP_MULTIPLEXING: "false"
         run: |
           make PACKAGE_FLAVOR=rootful deb
           cd build/Packages
@@ -56,4 +63,3 @@ jobs:
             build/Packages/*.deb
             build/Packages/SHA256SUMS
           if-no-files-found: error
-
