@@ -1,0 +1,59 @@
+name: iPhone 7 rootful
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  deb:
+    runs-on: macos-26
+    # V8 is built from source for the Code Mode host; 0.152.1 needed more
+    # than the 180 minutes earlier releases fit in. 360 is GitHub's ceiling.
+    timeout-minutes: 360
+
+    steps:
+      - name: Check out codex
+        uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          latest="$(find /Applications -maxdepth 1 -type d -name 'Xcode*.app' -print | sort -V | tail -n1)"
+          sudo xcode-select -s "$latest/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install packaging tools
+        run: |
+          brew install ldid dpkg
+          ldid -h 2>&1 | head -n1 || true
+          dpkg-deb --version | head -n1
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+          targets: aarch64-apple-ios
+
+      - name: Set version from tag
+        if: github.ref_type == 'tag'
+        run: make set-version VERSION="${GITHUB_REF_NAME}"
+
+      - name: Validate scripts, config, and patch set
+        run: make check
+
+      - name: Prepare patched source
+        run: make source
+
+      - name: Build packages
+        run: |
+          make PACKAGE_FLAVOR=rootful deb
+          cd build/Packages
+          shasum -a 256 *.deb > SHA256SUMS
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: codex-debs
+          path: |
+            build/Packages/*.deb
+            build/Packages/SHA256SUMS
+          if-no-files-found: error
+
